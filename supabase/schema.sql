@@ -16,6 +16,7 @@ create table if not exists public.places (
   visited_at date,
   source_url text,
   notes text,
+  photo_credits jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

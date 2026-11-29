@@ -149,3 +149,58 @@ input:focus,select:focus,textarea:focus{border-color:#5b9a7b;box-shadow:0 0 0 3p
 .profile-actions{margin-top:18px}
 @media(max-width:760px){.filters{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.filters select{font-size:10px;padding:8px 5px}.profile-content{padding:19px}}
 @media(max-width:420px){.filters{grid-template-columns:repeat(4,minmax(0,1fr))}.filters select{font-size:9px;padding:8px 3px}.link-import{flex-direction:column;align-items:stretch}}
+
+/* Vyhledávání míst přímo v mapě */
+.sidebar-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sidebar-actions .add-main,.sidebar-actions .search-place-button{min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;padding:11px 9px;font-size:12px}
+.search-place-button span{font-size:17px;line-height:12px}
+.map-search-panel{position:absolute;top:16px;left:16px;width:min(390px,calc(100% - 32px));z-index:450;background:#fff;border:1px solid #e0e7e2;border-radius:12px;padding:8px;box-shadow:0 5px 22px #1c302d20}
+.map-search-row{display:flex;gap:7px}
+.map-search-row input{font-size:12px;padding:10px}
+.map-search-row button{white-space:nowrap}
+.map-search-results{max-height:260px;overflow:auto;margin-top:7px;border-top:1px solid #edf0ed;padding-top:5px}
+.map-search-result{display:grid;gap:3px;width:100%;text-align:left;padding:9px 7px;background:white;border:0;border-bottom:1px solid #edf0ed;color:#34483e}
+.map-search-result:hover{background:#f5f8f6}
+.map-search-result strong{font-size:12px}
+.map-search-result span{font-size:10px;color:#7c8983;line-height:1.4}
+.map-search-message{font-size:11px;color:#74817c;margin:8px}
+.popup-add-place{margin-top:6px;border:0;border-radius:7px;background:#27634d;color:white;padding:7px 9px;font-size:11px;font-weight:700}
+.photo-search-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.wikimedia-results{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:9px;margin-top:8px;max-height:280px;overflow:auto}
+.wikimedia-card{min-width:0;border:1px solid #e3e9e5;border-radius:10px;overflow:hidden;background:#fbfcfb}
+.wikimedia-card>img{display:block;width:100%;height:100px;object-fit:cover;background:#edf2ee}
+.wikimedia-card>div{display:grid;gap:5px;padding:8px}
+.wikimedia-card strong{font-size:10px;line-height:1.35;max-height:2.7em;overflow:hidden}
+.wikimedia-card small{font-size:9px;color:#7d8983;line-height:1.35;max-height:3.9em;overflow:hidden}
+.wikimedia-card button{font-size:10px;padding:7px}
+.photo-credits ul{margin:0;padding-left:17px;display:grid;gap:6px}
+.photo-credits li{font-size:10px;line-height:1.5;color:#6d7b73;overflow-wrap:anywhere}
+@media(max-width:760px){
+ .topbar{display:none}
+ .workspace{grid-template-rows:minmax(0,54%) minmax(0,46%)}
+ .sidebar{padding:7px 10px 6px;gap:0}
+ .sidebar-heading{display:none}
+ .sidebar-actions{gap:6px}
+ .sidebar-actions .add-main,.sidebar-actions .search-place-button{padding:7px 8px;font-size:11px;border-radius:8px}
+ .search-wrap{margin:6px 0;padding-top:1px;padding-bottom:1px}
+ .filters{margin-bottom:4px}
+ .place-list{min-height:0;margin-top:1px}
+ .place-card{padding:7px 5px;gap:8px}
+ .place-card-body{gap:2px}
+ .place-card-body strong{font-size:12px}
+ .place-card-body span{font-size:10px}
+ .place-card-body small{font-size:9px}
+ .map-search-panel{display:none;top:8px;left:8px;width:calc(100% - 16px)}
+ .map-search-panel.search-panel-open{display:block}
+ .map-search-results{max-height:32vh}
+ .wikimedia-results{grid-template-columns:repeat(2,minmax(0,1fr));max-height:230px}
+}
+@media(max-width:420px){
+ .workspace{grid-template-rows:minmax(0,52%) minmax(0,48%)}
+ .sidebar{padding-left:8px;padding-right:8px}
+ .sidebar-actions .add-main,.sidebar-actions .search-place-button{padding:6px 5px;font-size:10px}
+ .place-card{padding:6px 4px}
+ .place-card-body strong{font-size:11px}
+ .place-card-body span{font-size:9px}
+ .place-card-body small{font-size:8px}
+}

@@ -99,3 +99,18 @@ Ovládání mapy: levý klik otevře formulář pro nové místo; dvojklik levý
 ## Profil místa a filtr podle země
 
 Kliknutí na značku v mapě nebo na položku v seznamu otevře profil místa. Profil zobrazuje kategorii, stav návštěvy, lokalitu, fotografie, poznámky, zdrojový odkaz a souřadnice. Změny se provádějí až po stisknutí tlačítka „Upravit místo“. Filtr země se automaticky sestavuje ze zemí, které jsou uloženy u tvých míst.
+
+
+## Novinky ve verzi 6
+
+- Na desktopu lze přidat místo pravým tlačítkem do mapy.
+- Vyhledávání míst v mapě využívá Nominatim / OpenStreetMap. Po výběru výsledku lze místo rovnou přidat do seznamu.
+- Odkazy na mapy se parsují z běžných formátů Google Maps, Mapy.com/Mapy.cz, OpenStreetMap a některých dalších služeb, pokud URL obsahuje souřadnice. Zkrácené odkazy, které souřadnice neobsahují, je nutné nejprve otevřít a zkopírovat úplnou adresu.
+- Fotografie lze vyhledat na Wikimedia Commons a vybrané snímky uložit do soukromého Supabase Storage. Aplikace uchovává údaje o autorovi, licenci a zdroji.
+- Mobilní rozhraní má skrytý horní pruh a nadpisy seznamu; tlačítka Přidat místo a Hledat místo jsou vedle sebe.
+
+### Databázová úprava pro fotografie z Wikimedia Commons
+
+Před nasazením verze 6 spusť v Supabase Dashboard → SQL Editor soubor `supabase/migration_photo_credits.sql`. Přidá sloupec pro uchování autorství a licencí vybraných fotografií. Ostatní databázové tabulky a uložená místa se nemění.
+
+Poznámka: vyhledávání využívá veřejné služby Nominatim a Wikimedia Commons. Jejich dostupnost a limity se řídí pravidly těchto služeb.

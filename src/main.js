@@ -28,6 +28,10 @@ const statusLabels = { planned: "Chci navštívit", visited: "Navštíveno" };
 const priorityLabels = { 1: "UŽ ABYCH TAM BYL", 2: "KDYBY BYLO PO CESTĚ", 3: "KDYŽ BYLA NUDA" };
 let countryLookupTimer = null;
 let countryLookupController = null;
+let mapSearchMarker = null;
+let importedPhotoFiles = [];
+let importedPhotoCredits = [];
+let photoSearchController = null;
 const categories = [
   "Tramvaje", "Lanovka", "Železniční trať", "Železniční vozidlo", "Metro",
   "Trolejbus", "Autobus", "Urbex", "Architektura", "Rozhledna",
@@ -85,8 +89,10 @@ function initializeMap() {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>'
   }).addTo(map);
   markerLayer = L.layerGroup().addTo(map);
-  // Kliknutí do mapy slouží pouze k běžnému ovládání mapy.
-
+  // Pravé tlačítko na desktopu otevře formulář s polohou kliknutí.
+  map.on("contextmenu", (event) => {
+    if (window.matchMedia("(min-width: 761px)").matches) openPlaceDialog(null, event.latlng);
+  });
 }
 
 function populateCategoryOptions() {
@@ -197,6 +203,7 @@ async function openPlaceProfile(place) {
     <div class="profile-meta"><span class="profile-chip">${escapeHtml(category)}</span><span class="profile-chip status-${escapeHtml(place.visit_status || "planned")}">${escapeHtml(status)}</span><span class="profile-chip priority-chip">${escapeHtml(priorityLabels[priority] || priorityLabels[2])}</span></div>
     ${location ? `<p class="profile-location">${escapeHtml(location)}</p>` : ""}
     <div id="profile-photos" class="profile-photos"><p class="field-hint">Načítám fotografie…</p></div>
+    ${place.photo_credits?.length ? `<section class="profile-section photo-credits"><h3>Autoři a licence fotografií</h3><ul>${place.photo_credits.map((credit) => `<li>${escapeHtml(credit)}</li>`).join("")}</ul></section>` : ""}
     ${notes}
     ${source}
     <p class="profile-coordinates">${Number(place.latitude).toFixed(5)}, ${Number(place.longitude).toFixed(5)}</p>`;
@@ -230,21 +237,25 @@ async function openPlaceDialog(place = null, latlng = null) {
   pendingMapPoint = latlng;
   placeForm.reset();
   $("dialog-title").textContent = place ? "Upravit místo" : "Přidat místo";
-  $("place-name").value = place?.name || "";
-  $("place-country").value = place?.country || "";
-  $("place-locality").value = place?.locality || "";
+  $("place-name").value = place?.name || latlng?.name || "";
+  $("place-country").value = place?.country || latlng?.country || "";
+  $("place-locality").value = place?.locality || latlng?.locality || "";
   $("place-category").value = place?.category || "Ostatní";
   $("place-status").value = place?.visit_status || "planned";
   $("place-priority").value = String(place?.priority ?? 2);
   $("place-map-link").value = "";
-  $("map-link-status").textContent = "Fungují odkazy, které přímo obsahují souřadnice (např. @50.08,14.42 nebo !3d50.08!4d14.42).";
+  $("map-link-status").textContent = "Podporované jsou odkazy z Google Maps, Mapy.com, OpenStreetMap, Bing Maps a dalších mapových služeb.";
   $("place-lat").value = place?.latitude ?? latlng?.lat ?? "";
   $("place-lng").value = place?.longitude ?? latlng?.lng ?? "";
   $("place-url").value = place?.source_url || "";
   $("place-notes").value = place?.notes || "";
   $("photo-files").value = "";
+  importedPhotoFiles = [];
+  importedPhotoCredits = [];
   $("photo-preview").innerHTML = "";
   $("existing-photos").innerHTML = "";
+  $("wikimedia-results").innerHTML = "";
+  $("photo-search-status").textContent = "";
   $("country-status").textContent = "";
   $("delete-place-button").classList.toggle("hidden", !place);
   $("place-message").textContent = "";
@@ -297,7 +308,9 @@ async function loadPlacePhotos(placeId) {
 }
 
 function previewSelectedPhotos() {
-  $("photo-preview").innerHTML = [...$("photo-files").files].map((file) => `<span class="photo-thumb"><img src="${URL.createObjectURL(file)}" alt="Náhled fotografie" /></span>`).join("");
+  const own = [...$("photo-files").files].map((file) => `<span class="photo-thumb"><img src="${URL.createObjectURL(file)}" alt="Náhled fotografie" /></span>`).join("");
+  const imported = importedPhotoFiles.map((file) => `<span class="photo-thumb"><img src="${URL.createObjectURL(file)}" alt="Vybraná fotografie z Wikimedia Commons" /></span>`).join("");
+  $("photo-preview").innerHTML = own + imported;
 }
 
 async function uploadPlacePhotos(placeId, files) {
@@ -344,40 +357,62 @@ function getPlacePayload() {
   };
 }
 
-function coordinatesFromGoogleMapsUrl(raw) {
+function validCoordinates(lat, lng) {
+  return Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+}
+
+function coordinatesFromMapUrl(raw) {
   let url;
-  try { url = new URL(raw.trim()); } catch { throw new Error("Vlož platný odkaz na Google Maps."); }
-  const host = url.hostname.toLowerCase();
-  if (!(host === "google.com" || host.endsWith(".google.com") || host === "maps.app.goo.gl" || host === "goo.gl")) {
-    throw new Error("Zatím podporuji pouze odkazy Google Maps.");
-  }
+  try { url = new URL(raw.trim()); } catch { throw new Error("Vlož platný odkaz na mapu."); }
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
   const candidates = [
-    url.searchParams.get("query"), url.searchParams.get("q"),
-    url.searchParams.get("destination"), url.searchParams.get("center")
+    url.searchParams.get("query"), url.searchParams.get("q"), url.searchParams.get("destination"),
+    url.searchParams.get("center"), url.searchParams.get("ll"), url.searchParams.get("where"),
+    url.searchParams.get("sll"), url.searchParams.get("mlat") && `${url.searchParams.get("mlat")},${url.searchParams.get("mlon")}`,
+    url.searchParams.get("lat") && `${url.searchParams.get("lat")},${url.searchParams.get("lon") || url.searchParams.get("lng")}`,
+    url.searchParams.get("cp")?.replace("~", ","), url.searchParams.get("pt")
   ].filter(Boolean);
   const patterns = [
     /@(-?\d{1,2}(?:\.\d+)?),\s*(-?\d{1,3}(?:\.\d+)?)/,
     /!3d(-?\d{1,2}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/,
+    /#map=\d+(?:\.\d+)?\/(-?\d{1,2}(?:\.\d+)?)\/(-?\d{1,3}(?:\.\d+)?)/,
+    /(?:[?&](?:mlat|lat)=)(-?\d{1,2}(?:\.\d+)?)[^#&]*(?:[&](?:mlon|lon|lng)=)(-?\d{1,3}(?:\.\d+)?)/i,
     /^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/
   ];
   const haystack = [url.href, ...candidates].join(" ");
   for (const pattern of patterns) {
     const match = haystack.match(pattern);
     if (match) {
-      const lat = Number(match[1]), lng = Number(match[2]);
-      if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) return { lat, lng };
+      let lat = Number(match[1]), lng = Number(match[2]);
+      // Mapy.com/Mapy.cz používají x=longitude, y=latitude; Yandex pt/ll bývá longitude,latitude.
+      if ((host.endsWith("mapy.com") || host.endsWith("mapy.cz")) && url.searchParams.has("x") && url.searchParams.has("y")) {
+        lat = Number(url.searchParams.get("y")); lng = Number(url.searchParams.get("x"));
+      } else if (host.includes("yandex.") && (url.searchParams.has("ll") || url.searchParams.has("pt"))) {
+        const pair = (url.searchParams.get("ll") || url.searchParams.get("pt")).split(/[~,]/).map(Number);
+        if (pair.length >= 2) { lng = pair[0]; lat = pair[1]; }
+      }
+      if (validCoordinates(lat, lng)) return { lat, lng };
     }
   }
-  if (host === "maps.app.goo.gl" || host === "goo.gl") {
-    throw new Error("Tento zkrácený odkaz Google Maps neobsahuje souřadnice přímo. Otevři ho v Google Maps a zkopíruj úplnou adresu z adresního řádku, která obsahuje polohu.");
+  if ((host.endsWith("mapy.com") || host.endsWith("mapy.cz")) && url.searchParams.has("x") && url.searchParams.has("y")) {
+    const lat = Number(url.searchParams.get("y")), lng = Number(url.searchParams.get("x"));
+    if (validCoordinates(lat, lng)) return { lat, lng };
   }
-  throw new Error("V odkazu se nepodařilo najít souřadnice. Zkus zkopírovat úplnou adresu místa z Google Maps.");
+  // Některé služby vkládají souřadnice do cesty ve formátu /lat,lon nebo /lat/lon.
+  const pathMatch = url.pathname.match(/(?:^|\/)(-?\d{1,2}\.\d+)[,/ ](-?\d{1,3}\.\d+)(?:\/|$)/);
+  if (pathMatch && validCoordinates(Number(pathMatch[1]), Number(pathMatch[2]))) {
+    return { lat: Number(pathMatch[1]), lng: Number(pathMatch[2]) };
+  }
+  if (["maps.app.goo.gl", "goo.gl"].includes(host)) {
+    throw new Error("Zkrácený odkaz neobsahuje souřadnice přímo. Otevři ho v mapové aplikaci a zkopíruj úplnou adresu místa.");
+  }
+  throw new Error("V odkazu se nepodařilo najít souřadnice. Zkus zkopírovat úplnou adresu konkrétního místa z mapy.");
 }
 
 $("extract-coordinates").addEventListener("click", () => {
   const status = $("map-link-status");
   try {
-    const { lat, lng } = coordinatesFromGoogleMapsUrl($("place-map-link").value);
+    const { lat, lng } = coordinatesFromMapUrl($("place-map-link").value);
     $("place-lat").value = lat;
     $("place-lng").value = lng;
     status.textContent = `Souřadnice načteny: ${lat.toFixed(6)}, ${lng.toFixed(6)}. Ostatní údaje doplň ručně.`;
@@ -388,6 +423,99 @@ $("extract-coordinates").addEventListener("click", () => {
     status.style.color = "#b4533c";
   }
 });
+
+// Vyhledávání míst přes veřejný geokódovací index OpenStreetMap (Nominatim).
+async function searchMapPlaces() {
+  const query = $("map-search-input").value.trim();
+  const resultsBox = $("map-search-results");
+  if (query.length < 2) { resultsBox.innerHTML = '<p class="map-search-message">Zadej alespoň dva znaky.</p>'; resultsBox.classList.remove("hidden"); return; }
+  resultsBox.classList.remove("hidden");
+  resultsBox.innerHTML = '<p class="map-search-message">Vyhledávám…</p>';
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&q=${encodeURIComponent(query)}`;
+    const response = await fetch(url, { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error("Vyhledávání míst teď není dostupné.");
+    const results = await response.json();
+    if (!results.length) { resultsBox.innerHTML = '<p class="map-search-message">Nic jsem nenašla. Zkus jiný název.</p>'; return; }
+    resultsBox.innerHTML = results.map((item, index) => `<button type="button" class="map-search-result" data-result-index="${index}"><strong>${escapeHtml(item.name || item.display_name.split(",")[0])}</strong><span>${escapeHtml(item.display_name)}</span></button>`).join("");
+    resultsBox.querySelectorAll("[data-result-index]").forEach((button) => button.addEventListener("click", () => {
+      const item = results[Number(button.dataset.resultIndex)];
+      const lat = Number(item.lat), lng = Number(item.lon);
+      if (!validCoordinates(lat, lng)) return;
+      map.setView([lat, lng], 15);
+      if (mapSearchMarker) map.removeLayer(mapSearchMarker);
+      mapSearchMarker = L.circleMarker([lat, lng], { radius: 8, color: "#ffffff", weight: 3, fillColor: "#27634d", fillOpacity: 1 }).addTo(map).bindPopup(`<strong>${escapeHtml(item.name || item.display_name.split(",")[0])}</strong><br><button type="button" class="popup-add-place">Přidat do mého bucket listu</button>`).openPopup();
+      mapSearchMarker.on("popupopen", () => {
+        const addButton = document.querySelector(".popup-add-place");
+        if (addButton) addButton.addEventListener("click", () => {
+          const address = item.address || {};
+          const locality = address.city || address.town || address.village || address.municipality || address.county || "";
+          const countryName = address.country_code ? localizedCountryName(address.country_code) : (address.country || "");
+          openPlaceDialog(null, { lat, lng, name: item.name || item.display_name.split(",")[0], locality, country: countryName });
+          map.closePopup();
+        }, { once: true });
+      });
+      resultsBox.classList.add("hidden");
+    }));
+  } catch (error) {
+    resultsBox.innerHTML = `<p class="map-search-message">${escapeHtml(error.message || "Vyhledávání se nezdařilo.")}</p>`;
+  }
+}
+
+$("map-search-submit").addEventListener("click", searchMapPlaces);
+$("map-search-input").addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); searchMapPlaces(); } });
+$("search-place-button").addEventListener("click", () => {
+  $("map-search-panel").classList.toggle("search-panel-open");
+  if ($("map-search-panel").classList.contains("search-panel-open")) $("map-search-input").focus();
+});
+
+async function searchWikimediaPhotos() {
+  const query = [$("place-name").value.trim(), $("place-locality").value.trim(), $("place-country").value.trim()].filter(Boolean).join(" ");
+  const resultsBox = $("wikimedia-results");
+  if (!$("place-name").value.trim()) { $("photo-search-status").textContent = "Nejdřív vyplň název místa."; return; }
+  if (photoSearchController) photoSearchController.abort();
+  photoSearchController = new AbortController();
+  $("photo-search-status").textContent = "Hledám fotografie na Wikimedia Commons…";
+  resultsBox.innerHTML = "";
+  try {
+    const params = new URLSearchParams({ action: "query", generator: "search", gsrsearch: `filetype:bitmap ${query}`, gsrnamespace: "6", gsrlimit: "12", prop: "imageinfo", iiprop: "url|extmetadata", iiurlwidth: "420", format: "json", origin: "*" });
+    const response = await fetch(`https://commons.wikimedia.org/w/api.php?${params}`, { signal: photoSearchController.signal });
+    if (!response.ok) throw new Error("Vyhledávání fotografií není dostupné.");
+    const data = await response.json();
+    const pages = Object.values(data.query?.pages || {}).filter((page) => page.imageinfo?.[0]?.thumburl);
+    if (!pages.length) { $("photo-search-status").textContent = "Nenašla jsem žádné vhodné fotografie."; return; }
+    resultsBox.innerHTML = pages.map((page, index) => {
+      const info = page.imageinfo[0], meta = info.extmetadata || {};
+      const artist = (meta.Artist?.value || "Autor neuveden").replace(/<[^>]*>/g, "").slice(0, 180);
+      const license = (meta.LicenseShortName?.value || "Licence neuvedena").replace(/<[^>]*>/g, "").slice(0, 80);
+      return `<article class="wikimedia-card"><img src="${escapeHtml(info.thumburl)}" alt="${escapeHtml(page.title)}" loading="lazy"><div><strong>${escapeHtml(page.title.replace(/^File:/, ""))}</strong><small>${escapeHtml(artist)} · ${escapeHtml(license)}</small><button type="button" class="secondary" data-wikimedia-index="${index}">Vybrat fotografii</button></div></article>`;
+    }).join("");
+    resultsBox.querySelectorAll("[data-wikimedia-index]").forEach((button) => button.addEventListener("click", async () => {
+      const page = pages[Number(button.dataset.wikimediaIndex)];
+      const info = page.imageinfo[0], meta = info.extmetadata || {};
+      button.disabled = true; button.textContent = "Načítám…";
+      try {
+        const imageResponse = await fetch(info.thumburl);
+        if (!imageResponse.ok) throw new Error("Fotografii se nepodařilo stáhnout.");
+        const blob = await imageResponse.blob();
+        const ext = (blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
+        const file = new File([blob], `wikimedia-${crypto.randomUUID()}.${ext}`, { type: blob.type || "image/jpeg" });
+        importedPhotoFiles.push(file);
+        const artist = (meta.Artist?.value || "Autor neuveden").replace(/<[^>]*>/g, "").trim();
+        const license = (meta.LicenseShortName?.value || "Licence neuvedena").replace(/<[^>]*>/g, "").trim();
+        const pageUrl = info.descriptionurl || info.url;
+        importedPhotoCredits.push(`${page.title.replace(/^File:/, "")}. Autor: ${artist}. Licence: ${license}. Zdroj: ${pageUrl}`);
+        $("photo-preview").insertAdjacentHTML("beforeend", `<span class="photo-thumb" title="${escapeHtml(page.title)}"><img src="${escapeHtml(info.thumburl)}" alt="Vybraná fotografie" /></span>`);
+        $("photo-search-status").textContent = `Vybráno fotografií z Wikimedia Commons: ${importedPhotoFiles.length}.`;
+        button.textContent = "Vybráno";
+      } catch (error) { button.disabled = false; button.textContent = "Zkusit znovu"; $("photo-search-status").textContent = error.message; }
+    }));
+    $("photo-search-status").textContent = `Nalezeno ${pages.length} fotografií. Vyber ty, které chceš přidat.`;
+  } catch (error) {
+    if (error.name !== "AbortError") $("photo-search-status").textContent = error.message || "Vyhledávání fotografií se nezdařilo.";
+  }
+}
+$("search-wikimedia-photos").addEventListener("click", searchWikimediaPhotos);
 
 placeForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -410,6 +538,12 @@ placeForm.addEventListener("submit", async (event) => {
     }
     const selectedPhotos = [...$("photo-files").files];
     if (selectedPhotos.length) await uploadPlacePhotos(placeId, selectedPhotos);
+    if (importedPhotoFiles.length) {
+      await uploadPlacePhotos(placeId, importedPhotoFiles);
+      const existingCredits = places.find((item) => item.id === placeId)?.photo_credits || [];
+      const { error: creditError } = await supabase.from("places").update({ photo_credits: [...existingCredits, ...importedPhotoCredits] }).eq("id", placeId).eq("user_id", currentUser.id);
+      if (creditError) throw new Error(`Fotografie se uložily, ale nepodařilo se uložit jejich licence: ${creditError.message}`);
+    }
     closeDialog();
     await loadPlaces();
     showToast(wasEditing ? "Místo bylo upraveno." : "Místo bylo přidáno.");
