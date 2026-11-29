@@ -63,17 +63,14 @@
               </select>
               <label for="country-filter">Země</label>
               <select id="country-filter"><option value="">Všechny země</option></select>
+              <label for="priority-filter">Priorita</label>
+              <select id="priority-filter"><option value="">Všechny priority</option><option value="1">UŽ ABYCH TAM BYL</option><option value="2">KDYBY BYLO PO CESTĚ</option><option value="3">KDYŽ BYLA NUDA</option></select>
             </div>
             <div class="place-list" id="place-list">
-              <div class="empty-state"><span>⌖</span><strong>Zatím tu nic není</strong><p>Přidej první místo tlačítkem výše nebo kliknutím do mapy.</p></div>
+              <div class="empty-state"><span>⌖</span><strong>Zatím tu nic není</strong><p>Přidej první místo tlačítkem výše.</p></div>
             </div>
-            <div class="sidebar-foot">Tip: kliknutím do mapy můžeš rychle přidat nové místo.</div>
           </aside>
           <section class="map-area">
-            <div class="map-toolbar">
-              <div><strong>Mapa míst</strong><span class="muted" id="map-hint">Klikni do mapy pro přidání místa</span></div>
-              <button id="map-add-button" class="secondary" type="button">＋ Přidat na mapu</button>
-            </div>
             <div id="map"></div>
             <div class="map-legend"><span><i class="dot planned"></i> K návštěvě</span><span><i class="dot visited"></i> Navštíveno</span></div>
           </section>
@@ -108,6 +105,8 @@
           <div class="field"><label for="place-locality">Lokalita</label><input id="place-locality" placeholder="Město, oblast…" /></div>
           <div class="field"><label for="place-category">Kategorie</label><select id="place-category"><option>Tramvaje</option><option>Lanovka</option><option>Železniční trať</option><option>Železniční vozidlo</option><option>Metro</option><option>Trolejbus</option><option>Autobus</option><option>Urbex</option><option>Architektura</option><option>Rozhledna</option><option>Příroda</option><option>Gastronomie</option><option>Ostatní</option></select></div>
           <div class="field"><label for="place-status">Stav návštěvy</label><select id="place-status"><option value="planned">Chci navštívit</option><option value="visited">Navštíveno</option></select></div>
+          <div class="field"><label for="place-priority">Priorita návštěvy</label><select id="place-priority"><option value="1">UŽ ABYCH TAM BYL</option><option value="2" selected>KDYBY BYLO PO CESTĚ</option><option value="3">KDYŽ BYLA NUDA</option></select></div>
+          <div class="field wide"><label for="place-map-link">Odkaz na Google Maps – získat souřadnice</label><div class="link-import"><input id="place-map-link" type="url" placeholder="Vlož odkaz na místo v Google Maps…"/><button id="extract-coordinates" class="secondary" type="button">Načíst souřadnice</button></div><small id="map-link-status" class="field-hint">Fungují odkazy, které přímo obsahují souřadnice (např. @50.08,14.42 nebo !3d50.08!4d14.42).</small></div>
           <div class="field"><label for="place-lat">Zeměpisná šířka *</label><input id="place-lat" type="number" step="any" required placeholder="50.0870" /></div>
           <div class="field"><label for="place-lng">Zeměpisná délka *</label><input id="place-lng" type="number" step="any" required placeholder="14.4208" /></div>
           <div class="field wide"><label for="place-url">Odkaz na zdroj</label><input id="place-url" type="url" placeholder="https://…" /></div>

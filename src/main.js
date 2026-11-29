@@ -25,9 +25,7 @@ let authMode = "login";
 let toastTimer;
 
 const statusLabels = { planned: "Chci navštívit", visited: "Navštíveno" };
-let mapClickTimer = null;
-let rightClickTimer = null;
-let rightClickCount = 0;
+const priorityLabels = { 1: "UŽ ABYCH TAM BYL", 2: "KDYBY BYLO PO CESTĚ", 3: "KDYŽ BYLA NUDA" };
 let countryLookupTimer = null;
 let countryLookupController = null;
 const categories = [
@@ -87,24 +85,8 @@ function initializeMap() {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>'
   }).addTo(map);
   markerLayer = L.layerGroup().addTo(map);
-  // Levé tlačítko: jednoduchý klik přidává místo, dvojklik přibližuje.
-  map.on("click", (event) => {
-    if (event.originalEvent?.button !== undefined && event.originalEvent.button !== 0) return;
-    clearTimeout(mapClickTimer);
-    const clickedPoint = event.latlng;
-    mapClickTimer = setTimeout(() => openPlaceDialog(null, clickedPoint), 280);
-  });
-  map.on("dblclick", () => clearTimeout(mapClickTimer));
-  // Dvojklik pravým tlačítkem oddálí mapu.
-  map.getContainer().addEventListener("contextmenu", (event) => event.preventDefault());
-  map.on("contextmenu", () => {
-    rightClickCount += 1;
-    clearTimeout(rightClickTimer);
-    rightClickTimer = setTimeout(() => {
-      if (rightClickCount >= 2) map.zoomOut();
-      rightClickCount = 0;
-    }, 380);
-  });
+  // Kliknutí do mapy slouží pouze k běžnému ovládání mapy.
+
 }
 
 function populateCategoryOptions() {
@@ -155,9 +137,10 @@ function visiblePlaces() {
   const category = $("category-filter").value;
   const status = $("status-filter").value;
   const country = $("country-filter").value;
+  const priority = $("priority-filter").value;
   return places.filter((p) => {
     const haystack = [p.name, p.country, p.locality, p.notes].filter(Boolean).join(" ").toLocaleLowerCase("cs");
-    return (!query || haystack.includes(query)) && (!category || p.category === category) && (!status || p.visit_status === status) && (!country || p.country === country);
+    return (!query || haystack.includes(query)) && (!category || p.category === category) && (!status || p.visit_status === status) && (!country || p.country === country) && (!priority || Number(p.priority ?? 2) === Number(priority));
   });
 }
 
@@ -167,7 +150,7 @@ function renderPlaces() {
   $("place-count").textContent = String(places.length);
   const list = $("place-list");
   if (!filtered.length) {
-    list.innerHTML = `<div class="empty-state"><span>⌖</span><strong>${places.length ? "Nic jsme nenašli" : "Zatím tu nic není"}</strong><p>${places.length ? "Zkus upravit hledání nebo filtry." : "Přidej první místo tlačítkem výše nebo kliknutím do mapy."}</p></div>`;
+    list.innerHTML = `<div class="empty-state"><span>⌖</span><strong>${places.length ? "Nic jsme nenašli" : "Zatím tu nic není"}</strong><p>${places.length ? "Zkus upravit hledání nebo filtry." : "Přidej první místo tlačítkem výše."}</p></div>`;
     renderMap();
     return;
   }
@@ -177,7 +160,7 @@ function renderPlaces() {
       <span class="place-card-body">
         <strong>${escapeHtml(p.name)}</strong>
         <span>${escapeHtml([p.locality, p.country].filter(Boolean).join(", ") || p.category || "Bez lokality")}</span>
-        <small>${statusLabels[p.visit_status] || statusLabels.planned} · ${escapeHtml(p.category || "Ostatní")}</small>
+        <small>${statusLabels[p.visit_status] || statusLabels.planned} · ${escapeHtml(p.category || "Ostatní")} · ${priorityLabels[p.priority ?? 2]}</small>
       </span>
       <span class="card-chevron">›</span>
     </button>`).join("");
@@ -206,11 +189,12 @@ async function openPlaceProfile(place) {
   $("profile-title").textContent = place.name;
   const status = statusLabels[place.visit_status] || statusLabels.planned;
   const category = place.category || "Ostatní";
+  const priority = Number(place.priority ?? 2);
   const location = [place.locality, place.country].filter(Boolean).join(", ");
   const source = place.source_url ? `<p class="profile-row"><strong>Odkaz</strong><a href="${escapeHtml(place.source_url)}" target="_blank" rel="noreferrer">Otevřít zdroj</a></p>` : "";
   const notes = place.notes ? `<section class="profile-section"><h3>Poznámky</h3><p>${escapeHtml(place.notes).replace(/\n/g, "<br>")}</p></section>` : "";
   $("profile-body").innerHTML = `
-    <div class="profile-meta"><span class="profile-chip">${escapeHtml(category)}</span><span class="profile-chip status-${escapeHtml(place.visit_status || "planned")}">${escapeHtml(status)}</span></div>
+    <div class="profile-meta"><span class="profile-chip">${escapeHtml(category)}</span><span class="profile-chip status-${escapeHtml(place.visit_status || "planned")}">${escapeHtml(status)}</span><span class="profile-chip priority-chip">${escapeHtml(priorityLabels[priority] || priorityLabels[2])}</span></div>
     ${location ? `<p class="profile-location">${escapeHtml(location)}</p>` : ""}
     <div id="profile-photos" class="profile-photos"><p class="field-hint">Načítám fotografie…</p></div>
     ${notes}
@@ -251,6 +235,9 @@ async function openPlaceDialog(place = null, latlng = null) {
   $("place-locality").value = place?.locality || "";
   $("place-category").value = place?.category || "Ostatní";
   $("place-status").value = place?.visit_status || "planned";
+  $("place-priority").value = String(place?.priority ?? 2);
+  $("place-map-link").value = "";
+  $("map-link-status").textContent = "Fungují odkazy, které přímo obsahují souřadnice (např. @50.08,14.42 nebo !3d50.08!4d14.42).";
   $("place-lat").value = place?.latitude ?? latlng?.lat ?? "";
   $("place-lng").value = place?.longitude ?? latlng?.lng ?? "";
   $("place-url").value = place?.source_url || "";
@@ -331,9 +318,6 @@ function closeDialog() {
 }
 
 $("add-place-button").addEventListener("click", () => openPlaceDialog());
-$("map-add-button").addEventListener("click", () => {
-  showToast("Klikni na požadované místo v mapě.");
-});
 $("close-dialog").addEventListener("click", closeDialog);
 $("cancel-dialog").addEventListener("click", closeDialog);
 dialog.addEventListener("click", (event) => {
@@ -353,11 +337,57 @@ function getPlacePayload() {
     locality: $("place-locality").value.trim() || null,
     category: $("place-category").value,
     visit_status: status,
+    priority: Number($("place-priority").value),
     latitude, longitude,
     source_url: $("place-url").value.trim() || null,
     notes: $("place-notes").value.trim() || null
   };
 }
+
+function coordinatesFromGoogleMapsUrl(raw) {
+  let url;
+  try { url = new URL(raw.trim()); } catch { throw new Error("Vlož platný odkaz na Google Maps."); }
+  const host = url.hostname.toLowerCase();
+  if (!(host === "google.com" || host.endsWith(".google.com") || host === "maps.app.goo.gl" || host === "goo.gl")) {
+    throw new Error("Zatím podporuji pouze odkazy Google Maps.");
+  }
+  const candidates = [
+    url.searchParams.get("query"), url.searchParams.get("q"),
+    url.searchParams.get("destination"), url.searchParams.get("center")
+  ].filter(Boolean);
+  const patterns = [
+    /@(-?\d{1,2}(?:\.\d+)?),\s*(-?\d{1,3}(?:\.\d+)?)/,
+    /!3d(-?\d{1,2}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/,
+    /^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/
+  ];
+  const haystack = [url.href, ...candidates].join(" ");
+  for (const pattern of patterns) {
+    const match = haystack.match(pattern);
+    if (match) {
+      const lat = Number(match[1]), lng = Number(match[2]);
+      if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) return { lat, lng };
+    }
+  }
+  if (host === "maps.app.goo.gl" || host === "goo.gl") {
+    throw new Error("Tento zkrácený odkaz Google Maps neobsahuje souřadnice přímo. Otevři ho v Google Maps a zkopíruj úplnou adresu z adresního řádku, která obsahuje polohu.");
+  }
+  throw new Error("V odkazu se nepodařilo najít souřadnice. Zkus zkopírovat úplnou adresu místa z Google Maps.");
+}
+
+$("extract-coordinates").addEventListener("click", () => {
+  const status = $("map-link-status");
+  try {
+    const { lat, lng } = coordinatesFromGoogleMapsUrl($("place-map-link").value);
+    $("place-lat").value = lat;
+    $("place-lng").value = lng;
+    status.textContent = `Souřadnice načteny: ${lat.toFixed(6)}, ${lng.toFixed(6)}. Ostatní údaje doplň ručně.`;
+    status.style.color = "#28704c";
+    lookupCountry(lat, lng);
+  } catch (error) {
+    status.textContent = error.message;
+    status.style.color = "#b4533c";
+  }
+});
 
 placeForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -426,6 +456,7 @@ $("search-input").addEventListener("input", renderPlaces);
 $("category-filter").addEventListener("change", renderPlaces);
 $("status-filter").addEventListener("change", renderPlaces);
 $("country-filter").addEventListener("change", renderPlaces);
+$("priority-filter").addEventListener("change", renderPlaces);
 
 authForm.addEventListener("submit", async (event) => {
   event.preventDefault();
